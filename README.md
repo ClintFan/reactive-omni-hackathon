@@ -1,74 +1,90 @@
-# Reactive Network Omni 共学
+# Cross-chain arbitrage on Reactive Omni
 
-这里记录 Reactive Network Omni 的共学笔记和 Solidity 练习。现有练习通过 Reactive 合约监听 Sepolia 上的转账事件。
+**Track 1 · Every Second Counts** · Base Sepolia (84532) · Lasna (5318007) · Unichain Sepolia (1301)
 
-## 本地开发
+A trader holding inventory on two chains has a short window to act when a swap moves one pool's price. This demo buys one ASSET on the cheaper chain and sells one ASSET on the more expensive chain. A Lasna contract makes the decision from two on-chain `Swap` events. Each destination enforces its own price limit at execution time.
 
-按 [Foundry 官方指南](https://www.getfoundry.sh/introduction/installation) 安装后，在仓库根目录运行：
+[Watch the 88-second English demo](https://cdn.jsdelivr.net/gh/ClintFan/reactive-omni-hackathon@main/demo/track-one-arbitrage.mp4) · [MP4 in this repository](demo/track-one-arbitrage.mp4) · [Track 1 project brief](notes/project-direction.md)
 
-```sh
-forge --version
-cast --version
-forge test
-```
+## What you can verify
 
-项目使用 Solidity `0.8.29` 和仓库内的 Reactive Omni 合约库。给 AI 编程工具的版本约束和参考文档见 [AGENTS.md](AGENTS.md)。
+| Evidence | Result |
+| --- | --- |
+| Immediate delivery, local integration test | Buy 1 ASSET for 100.602812 QUOTE on Base. Sell 1 ASSET for 122.987214 QUOTE on Unichain. The spread is 22.384402 QUOTE after pool fees, or 21.384402 after the configured 1 QUOTE execution-cost estimate. |
+| Five-second delay with a competing swap, same initial state | The Base buy settles. A competing sale of 100 ASSET on Unichain lowers the bid before the sell callback arrives. The price limit rejects the sell, leaving the combined inventory long 1 ASSET. |
+| Public testnet run | Pending deployment and settlement of both legs. The current video shows the local integration test. The commands below produce a public transaction manifest and calculate the observed latency once both callbacks settle. |
 
-## 测试网
+Both pools use six-decimal internal test balances. Pool pricing includes a 30 basis point fee on each swap and the price impact of the full order. The fixed network-cost allowance is expressed in QUOTE. The verifier reports native ETH and lREACT gas separately. The experiment models a price move at five seconds. By itself, elapsed time does not change a pool's price.
 
-使用本期专用钱包，在 Ethereum Sepolia 领取测试 ETH，再按官方步骤兑换 Lasna 的 lREACT。测试钱包文件和密码保存在本地。 [Reactive 官方 faucet 指南](https://dev.reactive.network/reactive-mainnet#reactive-faucet)
-
-## 共学笔记
-
-每日打卡记录放在 [notes/](notes/)，合约和测试分别放在 [src/](src/) 与 [test/](test/)。
-
-## 带保护的 Sepolia 回调付款
-
-`GuardedSepoliaPayout` 只响应 Sepolia 上指定发送方向固定收款人发出的 USDC `Transfer`。每条符合条件的日志最多请求一次回调，`SepoliaPayoutReceiver` 从预存的测试 USDC 中向同一收款人支付等额款项。两端都按来源链 ID、交易哈希和日志索引组成的事件 ID 去重，并检查单次及合约生命周期总上限。金额使用 USDC 最小单位（`1 USDC = 1_000_000`）。
-
-先在 Lasna 部署 `GuardedSepoliaPayout`，再在 Sepolia 部署 `SepoliaPayoutReceiver`。接收合约需要 Sepolia 回调代理、Lasna 合约地址，以及与 Lasna 合约相同的收款人和两项上限。分别准备 Lasna 的 lREACT 与 Sepolia 的 ETH 作为手续费，并向接收合约转入测试 USDC 作为付款资金。最后由 Lasna 合约的部署者调用一次 `activate(receiver)` 开启订阅。
-
-[Foundry 测试](test/GuardedSepoliaPayout.t.sol)覆盖正常付款、重复投递、触发条件、两项金额上限和回调失败回滚。
-
-### 第一条完整链路
-
-2026 年 11 月 28 日，Ethereum Sepolia 上的一笔 0.01 测试 USDC 捐款触发了 Lasna 的配捐判断，随后 Sepolia 接收合约向同一收款钱包支付了 0.01 测试 USDC。
+## Architecture
 
 ```mermaid
-sequenceDiagram
-    actor Donor as 捐款钱包
-    participant USDC as Sepolia · 测试 USDC
-    participant System as Lasna · 系统合约
-    participant Reactive as Lasna · GuardedSepoliaPayout
-    participant Proxy as Sepolia · 回调代理
-    participant Receiver as Sepolia · SepoliaPayoutReceiver
-
-    Donor->>USDC: 转 0.01 USDC 给收款钱包
-    Note over Donor,USDC: ① 源交易产生 Transfer
-    System->>Reactive: 投递 Transfer，调用 react()
-    Note over System,Reactive: ② 检查参与方、配捐额度和事件 ID
-    Reactive->>System: requestCallbackV_1_0()
-    Proxy->>Receiver: ③ executePayout()
-    Receiver->>USDC: 再转 0.01 USDC 给同一收款钱包
-    Note over Proxy,Receiver: 回执包含 PayoutExecuted
+flowchart LR
+    B[Base Sepolia pool] -->|Swap| L[Lasna · TrackOneArbitrage]
+    U[Unichain Sepolia pool] -->|Swap| L
+    L -->|requestCallbackV_1_0| BP[Base callback proxy]
+    L -->|requestCallbackV_1_0| UP[Unichain callback proxy]
+    BP --> BR[Base leg receiver]
+    UP --> UR[Unichain leg receiver]
+    BR -->|buy or sell| B
+    UR -->|opposite leg| U
 ```
 
-| 项目 | 测试网记录 |
-| --- | --- |
-| 募捐钱包 | `0xAcF2cde557949A9189E304D9f255486F2997b55d` |
-| 收款钱包 | `0x36183F4A182aB53d6EBD3B6039408a325A6DF986` |
-| Lasna 配捐合约 | `0x632fd45BBEF8Dcc04792b46760dcE664f6C2cB6A` · [部署交易](https://lasna.reactscan.net/tx/0x2b03765dafda34105953102b419fe0524ea1864a4dc3fca0f7aabc1b43d9fafe) |
-| Sepolia 接收合约 | `0x9cE32B963cAeA9437B96aC911a3e3b6C1Abf254F` · [部署交易](https://sepolia.etherscan.io/tx/0x3e247801891b3039e65104bd1779377c4832952380579bd96fcbe8d2622cd472) |
-| Ethereum Sepolia 回调代理 | `0xAa14d9Cd0f788Ca23d11805986C1d8bd035D23b4`，已通过 Sepolia RPC 核验链上代码 |
-| ① 源链交易 | [Sepolia · USDC 捐款](https://sepolia.etherscan.io/tx/0x12bec47113c865c838f2f3768f679575e3e4f4396d12a584a6050eb48897f37a) · `Transfer` 0.01 USDC |
-| ② Reactive 交易 | [Lasna · 配捐判断](https://lasna.reactscan.net/tx/0xcb1d6e2ef639709c97302533204658f4c88dbc3823c41371413653560c0fafbb) · `CallbackRequest` |
-| ③ 目标链交易 | [Sepolia · 配捐到账](https://sepolia.etherscan.io/tx/0x82353d6d6ffc605cd5ef4e44c82ae118da63aa0cad604bc5f29547f85178c624) · `PayoutExecuted` 和接收合约发出的 0.01 USDC `Transfer` |
+The two pools start with the same reserves. An initial Base trade supplies a reference quote. A larger Unichain trade opens a spread. Lasna's `react()`, guarded by `onlySystem`, compares both trading directions, rejects stale or out-of-order quotes and requires estimated profit to exceed the threshold. It requests two independent callbacks and removes both subscriptions after the first opportunity. Each receiver authenticates its chain's proxy and the requesting strategy, checks the deadline, and settles each opportunity ID at most once. A failed leg leaves the other chain's balance change in place. [Strategy and receivers](src/TrackOneArbitrage.sol) · [Pool and quote math](src/DemoArbitragePool.sol) · [Omni event delivery](https://dev.reactive.network/reactive-contracts) · [Callback authentication](https://dev.reactive.network/callback-contracts)
 
-三笔交易以事件 ID `0xbf94c52af88ebca8ec90843be16e1134176a9618bd6aea2446c86878635a85ab` 串联。用源链 ID `11155111`、源交易哈希和 `Transfer` 日志索引 `89` 计算该 ID。Lasna `CallbackRequest` 的回调参数和 Sepolia `PayoutExecuted` 日志都包含该 ID。
+## Install and run locally
 
-本次部署将单笔和总上限都设为 `10000`（0.01 测试 USDC）。首次尝试中，回调 gas 上限为 300,000，代理扣除开销后，接收合约调用 USDC `transfer()` 时耗尽 gas。修正版将回调上限提高到 1,000,000，上表记录的是修正版跑通的链路。 [首次回调回执](https://sepolia.etherscan.io/tx/0x52ebfde2e055e7ad6a00f55c5613e33be4f45b1bbf152746ed3fad152bfc0445) · [Omni 回调 gas 说明](https://dev.reactive.network/economy#gas-limits)
+Use Git, Python 3.9+ and Foundry. This project was tested with Forge and Cast **1.4.4**, Solidity **0.8.29**, and the vendored Omni interfaces. On macOS or Linux, the Foundry installer sets up `foundryup`. Reopen your shell after the installer exits.
 
-### 出问题怎么办
+```sh
+curl -L https://foundry.paradigm.xyz | bash
+# In a new shell
+foundryup -i v1.4.4
+git clone https://github.com/ClintFan/reactive-omni-hackathon.git
+cd reactive-omni-hackathon
+forge test
+forge test --match-test testSourceSwapRequestsAndSettlesBothLegs -vvvv
+forge test --match-test testMarketMoveLeavesOnlyOneLegSettled -vvvv
+```
 
-- **手续费耗尽。** 预付额度和合约余额不足以付费并产生欠费时，Lasna 系统合约会自动停止投递源事件，Sepolia 回调代理也会对欠费的接收合约暂停投递。用 Lasna 系统合约的 `depositTo(reactiveAddress)` 充 lREACT，或用 Sepolia 回调代理的 `depositTo(receiverAddress)` 充 ETH。到对应链查 `debt(address)`，欠费归零即恢复服务。 [Omni 充值与欠费说明](https://dev.reactive.network/economy)
-- **目标链执行失败。** 例如接收合约的测试 USDC 不足，付款会回滚，目标链的去重标记和已付金额保持原值。代理执行回调时发生的失败仍会计费，可查看 `CallbackFailure` 或用 Lasna 系统合约的 `getCallbacks(reactiveTxHash)` 查目标交易哈希和错误数据。Lasna 上已提交的请求继续占用请求额度，同一源事件重复送达也不会再次发起回调。修复失败原因后，只有回调代理重新投递原请求才会再次尝试付款。 [回调计费](https://dev.reactive.network/callback-contracts#paying-for-callbacks) · [回调状态查询](https://dev.reactive.network/economy#inspecting-callbacks)
+The first run downloads the pinned compiler if needed. For an offline build, use `forge test --offline --use /absolute/path/to/solc-0.8.29`. The two named tests use the same starting balances and controlled price change. The test harness models Omni's system delivery and callback proxy locally. Look for two `LegSettled` events in the first trace, then one settlement and a `Slippage` revert in the second. [Integration tests](test/TrackOneArbitrage.t.sol) · [Pool tests](test/DemoArbitragePool.t.sol)
+
+## Deploy and trigger a fresh testnet run
+
+Use a dedicated encrypted Foundry keystore with test ETH on **both** destination chains and lREACT on **Lasna**. Supply its password via a local file with owner-only permissions. The same address deploys all five contracts. If you need a new keystore, `cast wallet new /absolute/private/keystores track-one` prompts for a password. The runner uses the keystore locally to sign testnet transactions.
+
+```sh
+python3 scripts/run_arbitrage.py --broadcast \
+  --keystore /absolute/private/keystores/track-one \
+  --password-file /absolute/private/track-one-password
+```
+
+1. Deploy one pool per destination with reserves of 1,000 ASSET and 100,000 QUOTE. Deploy the Lasna strategy with trade size 1 ASSET, estimated round-trip network cost 1 QUOTE, minimum net profit 2 QUOTE and a 300-second quote lifetime.
+2. Deploy a receiver on each destination with its own pool, that chain's callback proxy, and the Lasna strategy address. Each receiver starts with 10 ASSET and 1,000 QUOTE of pool inventory. The strategy also needs lREACT for event delivery and each receiver needs native test ETH for callback delivery. [Omni funding and fees](https://dev.reactive.network/economy)
+3. Activate the two subscriptions. Buy 1 ASSET on Base, wait for the strategy to record that quote, then buy 100 ASSET on Unichain. The price move triggers the Base buy and Unichain sell. The runner writes addresses, transaction hashes and starting block heights to `broadcast/track-one/run.json`. Resume an interrupted run with the same command and journal.
+
+| Infrastructure | Chain | Address |
+| --- | --- | --- |
+| Omni system contract | Lasna | `0x8888888888888888888888888888888888888888` |
+| Callback proxy | Base Sepolia | [`0x476F44b11F5C942c58f4c8E3d0300E5710743585`](https://base-sepolia.blockscout.com/address/0x476F44b11F5C942c58f4c8E3d0300E5710743585) |
+| Callback proxy | Unichain Sepolia | [`0x775c9b990ade401060b78d0e98684eef8d2466c1`](https://unichain-sepolia.blockscout.com/address/0x775c9b990ade401060b78d0e98684eef8d2466c1) |
+
+## Verify the transactions and measure latency
+
+```sh
+python3 scripts/collect_arbitrage.py broadcast/track-one/run.json \
+  > broadcast/track-one/manifest.json
+python3 scripts/verify_arbitrage.py broadcast/track-one/manifest.json \
+  > broadcast/track-one/report.json
+cat broadcast/track-one/report.json
+```
+
+The collector looks for four transactions for one opportunity. The triggering `Swap` identifies the source transaction and log index. Lasna's `ArbitrageRequested` identifies the decision, and both receivers must emit `LegSettled`. The verifier checks chain IDs, successful receipts, canonical block membership, both callback requests, and actual pool and receiver amounts. A missing leg leaves the run incomplete. The report includes an explorer link, UTC timestamp and block hash for each stage.
+
+Measure **source → Lasna**, **Lasna → Base buy**, **Lasna → Unichain sell**, and **source → later settlement**. The last value is the time the trader waited for both inventory changes. Subtract block timestamps in seconds and retain signed differences because independent chains can have clock offsets. One run measures one opportunity. It cannot establish typical latency or subsecond speed. Set `BASE_RPC_URL`, `UNI_RPC_URL` or `LASNA_RPC_URL` to use another RPC for the same testnet. [Collector](scripts/collect_arbitrage.py) · [Receipt verifier](scripts/verify_arbitrage.py)
+
+## AI assistance
+
+Codex generated the Track 1 Solidity implementation, Foundry tests, deployment and verification tooling, README, and video script and captions. The demo uses synthesized English narration. Validation included rebuilding with Solidity 0.8.29, inspecting the actual Foundry traces and inventory changes, testing expiry and one-leg failure, and decoding the finished MP4. Both trading decisions and price limits are deterministic Solidity logic. [Test cases](test/TrackOneArbitrage.t.sol) · [Omni version constraints](AGENTS.md)
+
+The earlier bootcamp exercises and their receipts are preserved in [the learning log](BOOTCAMP.md). The Track 1 implementation is MIT licensed. [License](LICENSE)
