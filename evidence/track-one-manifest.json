@@ -1,0 +1,12 @@
+{
+  "basePool": "0x632fd45bbef8dcc04792b46760dce664f6c2cb6a",
+  "uniPool": "0xf89396046f084b82d571274dd424aeaa41dc825d",
+  "strategy": "0x732460b9e11a8ac6b0606db1a45ed0f77c0d53a1",
+  "baseReceiver": "0x7d30c2ae8745fa911148f2b5e7d7d4c1a68a75fa",
+  "uniReceiver": "0x4cb824a435bdb08616bf813860c3eb0aa493e2f7",
+  "sourceChain": 1301,
+  "sourceTx": "0x15eb24118e5d1858f7fc403d0c2f769ae706f2e4dd04daf141a0fcb6bb1f65ca",
+  "reactiveTx": "0x2caf518a897b24ccfe9686df6ed7c01948fdacb78f5233246faaa68ce1f3f94a",
+  "baseTx": "0x4e3f8c183c0a7f1cd19984cd277f5c0a663ce95def3683cd15239f6d2f89dcef",
+  "uniTx": "0x875911af683c54c78c149e7103ec3acd3bb47e2587fc0bde1b49b649da61bbac"
+}

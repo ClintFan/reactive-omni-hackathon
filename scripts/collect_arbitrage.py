@@ -11,8 +11,10 @@ from verify_arbitrage import BASE, UNI, LASNA, SETTLED, OPPORTUNITY, NETWORKS, c
 
 
 def first_match(chain, emitter, topics, cursor, head):
+    # The default Base Sepolia RPC rejects eth_getLogs requests spanning more than 200 blocks.
+    blocks_per_request = 200 if chain == BASE else 500
     while cursor <= head:
-        end = min(cursor + 499, head)
+        end = min(cursor + blocks_per_request - 1, head)
         events = rpc(chain, "eth_getLogs", {
             "address": emitter, "topics": topics, "fromBlock": hex(cursor), "toBlock": hex(end)
         })
@@ -30,6 +32,11 @@ def collect(run, wait):
         "basePool", "uniPool", "strategy", "baseReceiver", "uniReceiver", "sourceChain", "sourceTx"
     )}
     cursor = {chain: int(run["startBlocks"][str(chain)]) for chain in NETWORKS}
+    # A callback or decision can only be emitted after its contract was deployed.
+    for chain, contract in ((BASE, "baseReceiver"), (UNI, "uniReceiver"), (LASNA, "strategy")):
+        deployed = run.get("steps", {}).get(contract, {}).get("blockNumber")
+        if deployed is not None:
+            cursor[chain] = max(cursor[chain], int(deployed))
     deadline = time.monotonic() + wait
     request_topic = cast("sig-event", OPPORTUNITY)
     settled_topic = cast("sig-event", SETTLED)
