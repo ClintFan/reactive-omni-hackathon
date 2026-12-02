@@ -70,7 +70,10 @@ class Run:
         self.path = args.journal
         self.wallet = ["--keystore", args.keystore.resolve(), "--password-file", args.password_file.resolve()]
         self.owner = bytes_hex(cli(CAST, "wallet", "address", *self.wallet), 20)
-        self.prefund = int(os.environ.get("LASNA_PREFUND_WEI", "6000000000000000"))
+        # Keep resumptions compatible with journals created before the public fee estimate changed.
+        saved = json.loads(self.path.read_text()) if self.path.exists() else {}
+        default_funding = saved.get("config", {}).get("strategyFundingWei", 130_000_000_000_000_000)
+        self.prefund = int(os.environ.get("LASNA_PREFUND_WEI", default_funding))
         self.receiver_fund = int(os.environ.get("RECEIVER_PREFUND_WEI", "100000000000000"))
         if min(self.prefund, self.receiver_fund) <= 0:
             raise ValueError("Native fee prefunding must be positive")
@@ -83,8 +86,8 @@ class Run:
                 raise ValueError(f"No deployed code at service {address} on chain {chain}")
         config = {"owner": self.owner, "baseProxy": self.proxies[BASE], "uniProxy": self.proxies[UNI],
                   "strategyFundingWei": self.prefund, "receiverFundingWei": self.receiver_fund}
-        if self.path.exists():
-            self.state = json.loads(self.path.read_text())
+        if saved:
+            self.state = saved
             if self.state["config"] != config:
                 raise ValueError("Wallet, proxy or fee funding differs from the existing run journal")
         else:

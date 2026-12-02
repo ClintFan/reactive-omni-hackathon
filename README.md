@@ -12,9 +12,16 @@ A trader holding inventory on two chains has a short window to act when a swap m
 | --- | --- |
 | Immediate delivery, local integration test | Buy 1 ASSET for 100.602812 QUOTE on Base. Sell 1 ASSET for 122.987214 QUOTE on Unichain. The spread is 22.384402 QUOTE after pool fees, or 21.384402 after the configured 1 QUOTE execution-cost estimate. |
 | Five-second delay with a competing swap, same initial state | The Base buy settles. A competing sale of 100 ASSET on Unichain lowers the bid before the sell callback arrives. The price limit rejects the sell, leaving the combined inventory long 1 ASSET. |
-| Public testnet run | Pending deployment and settlement of both legs. The current video shows the local integration test. The commands below produce a public transaction manifest and calculate the observed latency once both callbacks settle. |
+| Public testnet run | Both pools are deployed. The Lasna strategy, both receivers and the source, decision and settlement receipts are pending. The current video demonstrates the local integration test. |
 
 Both pools use six-decimal internal test balances. Pool pricing includes a 30 basis point fee on each swap and the price impact of the full order. The fixed network-cost allowance is expressed in QUOTE. The verifier reports native ETH and lREACT gas separately. The experiment models a price move at five seconds. By itself, elapsed time does not change a pool's price.
+
+### Public pool deployments
+
+| Chain | Pool address | Deployment receipt |
+| --- | --- | --- |
+| Base Sepolia | [`0x632fd45bbef8dcc04792b46760dce664f6c2cb6a`](https://base-sepolia.blockscout.com/address/0x632fd45bbef8dcc04792b46760dce664f6c2cb6a) | [Block 66,279,652](https://base-sepolia.blockscout.com/tx/0x0a7ae7d470e2ff4075d5a439e6d579e924334f94ca140ae567020c4f90e83b01) |
+| Unichain Sepolia | [`0xf89396046f084b82d571274dd424aeaa41dc825d`](https://unichain-sepolia.blockscout.com/address/0xf89396046f084b82d571274dd424aeaa41dc825d) | [Block 69,325,382](https://unichain-sepolia.blockscout.com/tx/0x2b27668e124212153ad02563e85a909a08b8832cd9d49f19be7b76c0c7b909d9) |
 
 ## Architecture
 
@@ -52,6 +59,10 @@ The first run downloads the pinned compiler if needed. For an offline build, use
 ## Deploy and trigger a fresh testnet run
 
 Use a dedicated encrypted Foundry keystore with test ETH on **both** destination chains and lREACT on **Lasna**. Supply its password via a local file with owner-only permissions. The same address deploys all five contracts. If you need a new keystore, `cast wallet new /absolute/private/keystores track-one` prompts for a password. The runner uses the keystore locally to sign testnet transactions.
+
+The runner sends **0.13 lREACT** to the strategy for event delivery and **0.0001 test ETH** to each receiver for its callback. The deployer also pays the native transaction fees on all three chains. Set `LASNA_PREFUND_WEI` and `RECEIVER_PREFUND_WEI` to change the prefunding amounts for a new run.
+
+On December 2, a read-only Lasna simulation of this build estimated 1,392,417 gas for strategy deployment and 87,151 gas for activation. At the sampled gas price of 112 gwei, those two transactions would cost about 0.166 lREACT in addition to the 0.13 lREACT transferred to the strategy. The two simulated `react()` calls used an estimated 154,536 and 229,097 gas. With the system's 100,000-gas surcharge per delivery, their combined fee would be about 0.065 lREACT, payable from the strategy balance. Fee quotes can change between runs. [Omni fee model](https://dev.reactive.network/economy)
 
 ```sh
 python3 scripts/run_arbitrage.py --broadcast \
