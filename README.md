@@ -4,7 +4,7 @@
 
 A trader holding inventory on two chains has a short window to act when a swap moves one pool's price. This demo buys one ASSET on the cheaper chain and sells one ASSET on the more expensive chain. A Lasna contract makes the decision from two on-chain `Swap` events. Each destination enforces its own price limit at execution time.
 
-[Watch the English demo (1 min 39 s)](https://cdn.jsdelivr.net/gh/ClintFan/reactive-omni-hackathon@track1-2026-12-02/demo/track-one-arbitrage.mp4) · [MP4 in this repository](demo/track-one-arbitrage.mp4) · [Track 1 project brief](notes/project-direction.md)
+[Watch the Track 1 screen recording (1 min 18 s)](https://cdn.jsdelivr.net/gh/ClintFan/reactive-omni-hackathon@track1-screencast-2026-12-04/demo/track-one-arbitrage.mp4) · [MP4 in this repository](demo/track-one-arbitrage.mp4) · [Track 1 project brief](notes/project-direction.md)
 
 ## What you can verify
 
@@ -128,6 +128,6 @@ Measure **source → Lasna**, **Lasna → Base buy**, **Lasna → Unichain sell*
 
 ## AI assistance
 
-Codex generated the Track 1 Solidity implementation, Foundry tests, deployment and verification tooling, README, and video script and captions. The demo uses synthesized English narration. Validation included rebuilding with Solidity 0.8.29, inspecting the actual Foundry traces and inventory changes, testing expiry and one-leg failure, independently checking all four public receipts and block timestamps, and decoding the finished MP4. Both trading decisions and price limits are deterministic Solidity logic. [Test cases](test/TrackOneArbitrage.t.sol) · [Omni version constraints](AGENTS.md)
+Codex generated the Track 1 Solidity implementation, Foundry tests, deployment and verification tooling, README, and video script and captions. The submission video records a browser opening the public testnet receipts and running the local five-second delay test. It includes synthesized English narration and captions. Validation included rebuilding with Solidity 0.8.29, inspecting the actual Foundry traces and inventory changes, testing expiry and one-leg failure, independently checking all four public receipts and block timestamps, and decoding the finished MP4. Both trading decisions and price limits are deterministic Solidity logic. [Test cases](test/TrackOneArbitrage.t.sol) · [Omni version constraints](AGENTS.md)
 
 The earlier bootcamp exercises and their receipts are preserved in [the learning log](BOOTCAMP.md). The Track 1 implementation is MIT licensed. [License](LICENSE)
